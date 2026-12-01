@@ -9,6 +9,9 @@ def _clave(accion, email, ip):
     return f'throttle:{accion}:{(email or "").lower()}:{ip or "-"}'
 
 def ip_de(request):
+    reenviada = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    if reenviada:
+        return reenviada.split(',')[0].strip()
     return request.META.get('REMOTE_ADDR') or '-'
 
 def bloqueado(accion, email, ip):

@@ -1,4 +1,7 @@
-from django.contrib.auth.decorators import login_required, permission_required
+from functools import wraps
+
+from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.db.models import Count, IntegerField, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404
@@ -9,7 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from auth_app.catalogo import PERMISO_CHAT
-from auth_app.permissions import requiere_permiso
+from auth_app.permissions import requiere_alguno, requiere_permiso
 from feed.permisos import puede_ver
 
 from .models import Chat, ChatMessage
@@ -19,14 +22,29 @@ from .serializers import (
     CrearChatSerializer,
 )
 
+PERMISO_VER_CHAT = 'chat.view_chat'
+
+
+def lectura_chat(vista):
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        usuario = request.user
+        if not (usuario.has_perm(PERMISO_CHAT) or usuario.has_perm(PERMISO_VER_CHAT)):
+            raise PermissionDenied
+        return vista(request, *args, **kwargs)
+
+    return envoltura
+
+
 @login_required
-@permission_required(PERMISO_CHAT, raise_exception=True)
+@lectura_chat
 @ensure_csrf_cookie
 def chat_list_screen(request):
     return render(request, 'chat/chat_list_screen.html')
 
+
 @login_required
-@permission_required(PERMISO_CHAT, raise_exception=True)
+@lectura_chat
 @ensure_csrf_cookie
 def chat_room_screen(request, chat_id):
     chat = get_object_or_404(
@@ -40,8 +58,24 @@ def chat_room_screen(request, chat_id):
     return render(
         request,
         'chat/chat_room_screen.html',
-        {'chat': chat, 'otro_usuario': chat.otro_participante(request.user)},
+        {
+            'chat': chat,
+            'otro_usuario': chat.otro_participante(request.user),
+            'puede_escribir': request.user.has_perm(PERMISO_CHAT),
+        },
     )
+PERMISO_VER_CHAT = 'chat.view_chat'
+
+
+def lectura_chat(vista):
+    @wraps(vista)
+    def envoltura(request, *args, **kwargs):
+        usuario = request.user
+        if not (usuario.has_perm(PERMISO_CHAT) or usuario.has_perm(PERMISO_VER_CHAT)):
+            raise PermissionDenied
+        return vista(request, *args, **kwargs)
+
+    return envoltura
 
 class ChatViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
@@ -53,7 +87,15 @@ class ChatViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.Gen
     """
 
     serializer_class = ChatSerializer
-    permission_classes = [requiere_permiso(PERMISO_CHAT)]
+    permission_classes = [requiere_alguno(PERMISO_CHAT, PERMISO_VER_CHAT)]
+
+    def get_permissions(self):
+        escribe = self.action == 'create' or (
+            self.action == 'messages' and self.request.method == 'POST'
+        )
+        if escribe:
+            return [requiere_permiso(PERMISO_CHAT)()]
+        return super().get_permissions()
     pagination_class = None
 
     def get_queryset(self):

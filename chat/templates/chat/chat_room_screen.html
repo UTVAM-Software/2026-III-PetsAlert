@@ -38,8 +38,8 @@
     </div>
 
     <form id="message-form" class="chat-input-bar">
-        <input type="text" id="message-input" placeholder="Escribe un mensaje..." maxlength="2000" autocomplete="off">
-        <button type="submit" class="chat-send-button" aria-label="Enviar">
+        <input type="text" id="message-input" placeholder="{% if puede_escribir %}Escribe un mensaje...{% else %}Solo puedes leer esta conversación{% endif %}" maxlength="2000" autocomplete="off"{% if not puede_escribir %} disabled{% endif %}>
+        <button type="submit" class="chat-send-button" aria-label="Enviar"{% if not puede_escribir %} disabled{% endif %}>
             <span class="material-symbols-outlined">send</span>
         </button>
     </form>
